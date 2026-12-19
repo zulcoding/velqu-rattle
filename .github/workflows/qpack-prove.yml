@@ -1,0 +1,63 @@
+name: qpack-prove
+
+# Compile + prove the Velqu QPack range slice with the stage2 compiler
+# built in run 50480788542. No --unproved: proofs are the point.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout velqu-rattle (slice)
+        uses: actions/checkout@v4
+
+      - name: Download stage2 compiler artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: rattle-stage2
+          run-id: 50480788542
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: compiler
+
+      - name: Checkout anthropics/rattle at pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: anthropics/rattle
+          ref: 3237c1496bb7566637d2bacf51c67d8c984d4e56
+          path: rattle-src
+
+      - name: Install bazelisk as bazel
+        run: |
+          curl -fsSL -o /tmp/bazelisk https://github.com/bazelbuild/bazelisk/releases/download/v1.25.0/bazelisk-linux-amd64
+          chmod +x /tmp/bazelisk
+          sudo install /tmp/bazelisk /usr/local/bin/bazel
+          bazel --version
+
+      - name: Place compiler and show help
+        run: |
+          mkdir -p rattle-src/rattle/build
+          install -m 755 compiler/rattle rattle-src/rattle/build/rattle
+          sha256sum rattle-src/rattle/build/rattle
+          rattle-src/rattle/build/rattle --help || true
+          rattle-src/rattle/build/rattle build --help || true
+
+      - name: Build library crates (proved)
+        working-directory: rattle-src/rattle
+        run: bazel build --output_groups=code //library/{core,os,access,heap,global,alloc,std}
+
+      - name: Compile and prove QPack slice
+        working-directory: rattle-src/rattle
+        run: |
+          build/rattle build --crate-name velqu_qpack_range \
+            --output build/velqu_qpack_range \
+            --library-crates core,os,access,heap,global,alloc,std \
+            $(for c in core os access heap global alloc std; do echo $c=bazel-bin/library/$c/$c.rti; done) \
+            velqu_qpack_range=$GITHUB_WORKSPACE/velqu-qpack-range/src/lib.rt,core,std
+          ls -lh build/velqu_qpack_range*
