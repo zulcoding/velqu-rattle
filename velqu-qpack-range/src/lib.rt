@@ -1,0 +1,65 @@
+#![targets("x86_64-linux")]
+
+// Velqu QPack v2 section-directory range validation, ported from
+// crates/q-pack/src/lib.rs (M26-005-B): offset/len are raw file-controlled
+// u64s; every range computation is checked BEFORE any slicing so malformed
+// lengths can neither panic (debug overflow) nor wrap past the file
+// (release). This is the first Velqu slice in Rattle: pure u64 arithmetic,
+// security-critical, and small enough to prove end to end.
+//
+// STATUS: written against skills/rattle/SKILL.md at anthropics/rattle
+// main (2026-12-17). NOT yet compiled or proved: no rattle compiler is
+// available on this VM (bootstrap needs 32 GiB / 4-6 h on 12 cores;
+// this VM has 7.8 GiB total). Contracts below are the proof target,
+// not a verified result.
+
+pub const SECTION_ALIGN: u64 = 8;
+
+/// End offset of a section, if the section is well-formed against a
+/// file of `file_len` bytes: 8-aligned offset, nonzero length,
+/// offset+len does not overflow u64, and the range ends inside the file.
+#[total]
+pub fn section_end(offset: u64, len: u64, file_len: u64) -> Option<u64>
+    ensures ok {
+        (end : ℕ) → result ≡ Some end →
+        offset % 8 ≡ 0 ∧ ¬ (len ≡ 0) ∧ offset + len ≡ end ∧ end ≤ file_len
+    }
+    ensures rejected {
+        result ≡ None →
+        ¬ (offset % 8 ≡ 0) ∨ len ≡ 0 ∨ file_len < offset + len
+    }
+{
+    if !offset.is_multiple_of(SECTION_ALIGN) {
+        return None;
+    }
+    if len == 0 {
+        return None;
+    }
+    let end = offset.checked_add(len)?;
+    if end > file_len {
+        return None;
+    }
+    Some(end)
+}
+
+/// Two section ranges overlap. Callers pass ranges already accepted by
+/// `section_end`, so both ends are known not to overflow; the checked
+/// form here keeps this function total on raw inputs too, matching the
+/// Rust original's `checked_add(...).is_some_and(...)` shape.
+#[total]
+pub fn ranges_overlap(a_offset: u64, a_len: u64, b_offset: u64, b_len: u64) -> bool
+    ensures {
+        result ≡ true →
+        (a_end : ℕ) → (b_end : ℕ) →
+        a_offset + a_len ≡ a_end → b_offset + b_len ≡ b_end →
+        a_offset < b_end ∧ b_offset < a_end
+    }
+{
+    let Some(a_end) = a_offset.checked_add(a_len) else {
+        return false;
+    };
+    let Some(b_end) = b_offset.checked_add(b_len) else {
+        return false;
+    };
+    a_end > b_offset && b_end > a_offset
+}
