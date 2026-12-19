@@ -55,7 +55,8 @@ jobs:
       - name: Compile and prove QPack slice
         working-directory: rattle-src/rattle
         run: |
-          mkdir -p examples/velqu_qpack_range/src
+          mkdir -p examples/velqu_qpack_range/src examples/velqu_qpack_range/proofs
           cp $GITHUB_WORKSPACE/velqu-qpack-range/BUILD.bazel examples/velqu_qpack_range/BUILD.bazel
           cp $GITHUB_WORKSPACE/velqu-qpack-range/src/lib.rt examples/velqu_qpack_range/src/lib.rt
+          cp $GITHUB_WORKSPACE/velqu-qpack-range/proofs/Lib.antt examples/velqu_qpack_range/proofs/Lib.antt
           bazel build //examples/velqu_qpack_range
