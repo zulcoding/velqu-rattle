@@ -55,9 +55,7 @@ jobs:
       - name: Compile and prove QPack slice
         working-directory: rattle-src/rattle
         run: |
-          build/rattle build --crate-name velqu_qpack_range \
-            --output build/velqu_qpack_range \
-            --library-crates core,os,access,heap,global,alloc,std \
-            $(for c in core os access heap global alloc std; do echo $c=bazel-bin/library/$c/$c.rti; done) \
-            velqu_qpack_range=$GITHUB_WORKSPACE/velqu-qpack-range/src/lib.rt,core,std
-          ls -lh build/velqu_qpack_range*
+          mkdir -p examples/velqu_qpack_range/src
+          cp $GITHUB_WORKSPACE/velqu-qpack-range/BUILD.bazel examples/velqu_qpack_range/BUILD.bazel
+          cp $GITHUB_WORKSPACE/velqu-qpack-range/src/lib.rt examples/velqu_qpack_range/src/lib.rt
+          bazel build //examples/velqu_qpack_range
